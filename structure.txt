@@ -1,0 +1,34 @@
+.
+├── ./app
+│   ├── ./app/cache_utils.py
+│   ├── ./app/components
+│   │   ├── ./app/components/download_buttons.py
+│   │   ├── ./app/components/__init__.py
+│   │   ├── ./app/components/metrics.py
+│   │   ├── ./app/components/__pycache__
+│   │   │   ├── ./app/components/__pycache__/download_buttons.cpython-312.pyc
+│   │   │   ├── ./app/components/__pycache__/__init__.cpython-312.pyc
+│   │   │   ├── ./app/components/__pycache__/metrics.cpython-312.pyc
+│   │   │   └── ./app/components/__pycache__/ui_helpers.cpython-312.pyc
+│   │   └── ./app/components/ui_helpers.py
+│   ├── ./app/__init__.py
+│   ├── ./app/__pycache__
+│   │   ├── ./app/__pycache__/app.cpython-312.pyc
+│   │   └── ./app/__pycache__/cache_utils.cpython-312.pyc
+│   ├── ./app/sections
+│   │   ├── ./app/sections/community.py
+│   │   ├── ./app/sections/data_summary.py
+│   │   ├── ./app/sections/__init__.py
+│   │   ├── ./app/sections/overview.py
+│   │   ├── ./app/sections/project_lifecycle.py
+│   │   ├── ./app/sections/publications.py
+│   │   └── ./app/sections/repositories.py
+│   └── ./app/streamlit_app.py
+├── ./eda_Clean.ipynb
+├── ./fetch_airtable.py
+├── ./plots.py
+├── ./README.md
+├── ./structure.txt
+└── ./utils.py
+
+6 directories, 26 files
