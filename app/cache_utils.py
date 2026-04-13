@@ -15,6 +15,36 @@ if scripts_dir not in sys.path:
 
 import utils
 
+import csv
+import re
+from pyairtable import Api as AirtableApi
+
+EXCLUDE_TABLE_SLUGS = {"news", "videos"}
+
+
+def _slugify(value: str) -> str:
+    if not value:
+        return ""
+    value = value.strip().lower()
+    value = re.sub(r"[^\w]+", "-", value)
+    value = re.sub(r"-{2,}", "-", value)
+    return value.strip("-")
+
+
+def _read_table_list(csv_path):
+    tables = []
+    with open(csv_path, newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            base_id = (row.get("base_id") or row.get("base") or "").strip()
+            table_id = (row.get("table_id") or row.get("table") or "").strip()
+            table_name = (row.get("table") or row.get("table_name") or row.get("name") or "").strip()
+            if not base_id or not table_id:
+                continue
+            tables.append({"base_id": base_id, "table_id": table_id, "table_name": table_name})
+    return tables
+
+
 
 # ============================================
 # CACHE FOR AIRTABLE DATA
@@ -33,6 +63,52 @@ def load_airtable_data_cached(path):
     return airtable_data
 
 
+@st.cache_data(ttl=3600, show_spinner="Fetching Airtable data via API...")
+def load_airtable_from_api_cached(api_key, tables_csv_path):
+    """
+    Fetch all Airtable tables directly via the API and return as a dict of DataFrames.
+    Data is kept in Streamlit cache — no CSV files are written to disk.
+    Tables in EXCLUDE_TABLE_SLUGS (news, videos) are skipped.
+    """
+    airtable_api = AirtableApi(api_key)
+    tables = _read_table_list(tables_csv_path)
+    airtable_data = {}
+
+    for t in tables:
+        if _slugify(t["table_name"]) in EXCLUDE_TABLE_SLUGS:
+            continue
+        table_obj = airtable_api.table(t["base_id"], t["table_id"])
+        try:
+            records = table_obj.all()
+        except Exception as e:
+            st.warning(f"Could not fetch table '{t['table_name']}' ({t['table_id']}): {e}")
+            continue
+
+        all_keys = set()
+        for r in records:
+            all_keys.update(r.get("fields", {}).keys())
+
+        rows = []
+        for r in records:
+            row = {"airtable_id": r.get("id", "")}
+            fields = r.get("fields", {})
+            for k in all_keys:
+                row[k] = fields.get(k, "")
+            rows.append(row)
+
+        df = pd.DataFrame(rows)
+        df.columns = [col.strip().lower().replace(" ", "_") for col in df.columns]
+
+        # Normalise list-type columns to pipe-separated strings
+        df, _ = utils.lists_to_strings(df, cols=None, separator=" | ")
+
+        table_key = _slugify(t["table_name"]) or _slugify(t["table_id"])
+        table_key = table_key.replace("-", "_")
+        airtable_data[table_key] = df
+
+    return airtable_data
+
+
 # ============================================
 # CACHE FOR REPOSITORY DATA
 # ============================================
@@ -41,32 +117,34 @@ def load_airtable_data_cached(path):
 def load_repos_data_cached(csv_path, github_token=None, airtable_repos=None):
     """
     Load repository data, prioritize CSV if exists.
-    Check if start_date column already exists.
+    Check if creation_date column already exists.
     """
     if os.path.exists(csv_path):
         df = pd.read_csv(csv_path)
-        if 'start_date' in df.columns:
-            df['start_date'] = pd.to_datetime(df['start_date'], errors='coerce')
+        if 'creation_date' in df.columns:
+            df['creation_date'] = pd.to_datetime(df['creation_date'], errors='coerce')
         return df
     
     if airtable_repos is not None:
-        if 'start_date' in airtable_repos.columns:
+        if 'creation_date' in airtable_repos.columns:
             st.info("✅ Repository creation dates already present in Airtable data")
             return airtable_repos
         
-        if github_token:
-            st.info("🔄 Fetching repository creation dates from GitHub API...")
-            df = utils.fetch_repo_creation_dates(
-                airtable_repos, 
-                github_token=github_token
-            )
-            os.makedirs(os.path.dirname(csv_path), exist_ok=True)
-            df.to_csv(csv_path, index=False)
-            st.success(f"✅ Repository data saved to CSV: {csv_path}")
-            return df
-        else:
-            st.warning("⚠️ GitHub token not provided. Repository creation dates will not be fetched.")
-            return airtable_repos
+        # start_date column already present in Airtable data — GitHub fetch not needed
+        # if github_token:
+        #     st.info("🔄 Fetching repository creation dates from GitHub API...")
+        #     df = utils.fetch_repo_creation_dates(
+        #         airtable_repos,
+        #         github_token=github_token
+        #     )
+        #     os.makedirs(os.path.dirname(csv_path), exist_ok=True)
+        #     df.to_csv(csv_path, index=False)
+        #     st.success(f"✅ Repository data saved to CSV: {csv_path}")
+        #     return df
+        # else:
+        #     st.warning("⚠️ GitHub token not provided. Repository creation dates will not be fetched.")
+        #     return airtable_repos
+        return airtable_repos
     
     return airtable_repos
 
@@ -130,15 +208,17 @@ def calculate_publication_relevance_cached(df_pubs, w_citations, w_senior, w_afr
 @st.cache_data
 def calculate_repo_timeline_cached(df_repos):
     """Calculate repository timeline data"""
-    if 'start_date' not in df_repos.columns:
+    if 'creation_date' not in df_repos.columns:
         return None
     
     df = df_repos.copy()
-    df['start_period'] = df['start_date'].dt.to_period('Q')
-    df['start_year'] = df['start_date'].dt.year
+    df['creation_date'] = pd.to_datetime(df['creation_date'], errors='coerce')
+    df = df.dropna(subset=['creation_date'])
+    df['start_period'] = df['creation_date'].dt.to_period('Q')
+    df['start_year'] = df['creation_date'].dt.year
     period_counts = df['start_period'].value_counts().sort_index()
     
-    repos_with_dates = df.sort_values('start_date')
+    repos_with_dates = df.sort_values('creation_date')
     repos_with_dates['cumulative'] = range(1, len(repos_with_dates) + 1)
     
     return {

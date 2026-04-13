@@ -54,6 +54,10 @@ def show(df_pubs):
     df_pubs_relevance = calculate_publication_relevance_cached(
         df_pubs, w_citations, w_senior, w_african, w_research
     )
+
+    # --- SHOW ONLY SENIOR AUTHORS ---
+    # df_pubs_relevance = df_pubs_relevance[df_pubs_relevance['is_senior'] == True]
+    # st.info('Showing only publications with senior authors.')
     
     top_n = st.slider("Number of top publications to show", 5, 20, 10)
     top_pubs = df_pubs_relevance.sort_values(by='relevance_score', ascending=False).head(top_n)

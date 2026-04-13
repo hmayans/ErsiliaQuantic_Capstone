@@ -183,14 +183,14 @@ def date_columns(df):
 #     return df
 
 
-def fetch_repo_creation_dates(df_repos, org_name="ersilia-os", github_token=None, delay=0.1):
+def fetch_repo_creation_dates(df_repos, org_name="ersilia-os", github_token=GITHUB_TOKEN, delay=0.1):
     """
     Fetch creation dates for all repositories in the DataFrame from GitHub API.
     
     Args:
         df_repos (pd.DataFrame): DataFrame with repository data (must have 'name' column)
         org_name (str): GitHub organization name
-        github_token (str, optional): GitHub personal access token (optional)
+        github_token (str): GitHub personal access token
         delay (float): Seconds between API calls to avoid rate limiting
     
     Returns:

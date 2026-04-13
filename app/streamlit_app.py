@@ -19,7 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Import app modules
 from components.ui_helpers import apply_custom_css, display_sidebar_logo, show_data_status
 from cache_utils import (
-    load_airtable_data_cached, load_repos_data_cached,
+    load_airtable_data_cached, load_airtable_from_api_cached,
+    load_repos_data_cached,
     process_date_columns_cached, calculate_repo_timeline_cached,
     calculate_contributor_stats_cached, calculate_community_metrics_cached
 )
@@ -62,61 +63,73 @@ with st.sidebar:
     
     # Data loading section
     st.header("📂 Data Configuration")
-    
-    airtable_path = st.text_input(
-        "Airtable Data Path",
-        value="/home/hmayans/Documents/ersilia-stats/data/new",
-        help="Path to the directory containing Airtable data"
-    )
-    
-    default_token = os.getenv('GITHUB_TOKEN', '')
-    github_token = st.text_input(
-        "GitHub Token (optional)",
+
+    default_api_key = os.getenv('AIRTABLE_API_KEY', '')
+    airtable_api_key = st.text_input(
+        "Airtable API Key",
         type="password",
-        value=default_token,
-        help="GitHub personal access token for repository data enrichment"
+        value=default_api_key,
+        help="Airtable personal access token. Set AIRTABLE_API_KEY env var to pre-fill."
     )
-    
+
+    # Path to the identifiers CSV (relative to the repo root)
+    _app_dir = os.path.dirname(os.path.abspath(__file__))
+    _repo_root = os.path.dirname(_app_dir)
+    default_tables_csv = os.path.join(_repo_root, "data", "airtable_api_identifiers.csv")
+    tables_csv_path = st.text_input(
+        "Tables identifier CSV",
+        value=default_tables_csv,
+        help="CSV listing base_id and table_id for each Airtable table."
+    )
+
     if st.button("📥 Load Data"):
-        with st.spinner("Loading data..."):
-            try:
-                # Load Airtable data
-                airtable_data = load_airtable_data_cached(airtable_path)
+        if not airtable_api_key:
+            st.error("Please provide an Airtable API key.")
+        else:
+            with st.spinner("Loading data..."):
+                try:
+                    # Load Airtable data from API (cached in memory)
+                    airtable_data = load_airtable_from_api_cached(airtable_api_key, tables_csv_path)
                 
-                # Process dates
-                st.session_state.df_projects = process_date_columns_cached(airtable_data['projects'], 'projects')
-                st.session_state.df_community = process_date_columns_cached(airtable_data['community'], 'community')
-                
-                # Other tables
-                st.session_state.df_pubs = airtable_data['publications']
-                st.session_state.df_orgs = airtable_data['organisations']
-                st.session_state.df_conferences = airtable_data['conferences']
-                st.session_state.df_events = airtable_data['events']
-                st.session_state.df_blogposts = airtable_data['blogposts']
-                st.session_state.df_countries = airtable_data['countries']
-                
-                # Load repositories
-                current_dir = os.getcwd()
-                csv_filename = os.path.join(os.path.dirname(os.path.dirname(current_dir)), 'scripts', 'eda', 'repos_gitAPI.csv')
-                
-                st.session_state.df_repos = load_repos_data_cached(
-                    csv_filename, 
-                    github_token, 
-                    airtable_data.get('repositories', pd.DataFrame())
-                )
-                
-                # Calculate cached metrics
-                st.session_state.repo_timeline = calculate_repo_timeline_cached(st.session_state.df_repos)
-                st.session_state.contributor_stats = calculate_contributor_stats_cached(st.session_state.df_repos)
-                st.session_state.community_metrics = calculate_community_metrics_cached(st.session_state.df_community)
-                
-                st.session_state.data_loaded = True
-                st.success("✅ Data loaded successfully!")
-                
-            except Exception as e:
-                st.error(f"Error loading data: {str(e)}")
-                import traceback
-                st.error(traceback.format_exc())
+                    # Process dates
+                    st.session_state.df_projects = process_date_columns_cached(airtable_data['projects'], 'projects')
+                    st.session_state.df_community = process_date_columns_cached(airtable_data['community'], 'community')
+                    
+                    # Other tables
+                    st.session_state.df_pubs = airtable_data['publications']
+                    st.session_state.df_pubs['citations'] = pd.to_numeric(
+                        st.session_state.df_pubs['citations'], errors='coerce'
+                    ).fillna(0)
+                    st.session_state.df_orgs = airtable_data['organisations']
+                    st.session_state.df_conferences = airtable_data['conferences']
+                    st.session_state.df_events = airtable_data['events']
+                    st.session_state.df_blogposts = airtable_data['blogposts']
+                    st.session_state.df_countries = airtable_data['countries']
+                    
+                    # Load repositories — start_date already in Airtable data, no GitHub fetch needed
+                    st.session_state.df_repos = load_repos_data_cached(
+                        "",   # no CSV path — will fall back to airtable_repos directly
+                        None,
+                        airtable_data.get('repositories', pd.DataFrame())
+                    )
+                    for _col in ('stars', 'forks', 'total_commits', 'contributors'):
+                        if _col in st.session_state.df_repos.columns:
+                            st.session_state.df_repos[_col] = pd.to_numeric(
+                                st.session_state.df_repos[_col], errors='coerce'
+                            ).fillna(0)
+                    
+                    # Calculate cached metrics
+                    st.session_state.repo_timeline = calculate_repo_timeline_cached(st.session_state.df_repos)
+                    st.session_state.contributor_stats = calculate_contributor_stats_cached(st.session_state.df_repos)
+                    st.session_state.community_metrics = calculate_community_metrics_cached(st.session_state.df_community)
+                    
+                    st.session_state.data_loaded = True
+                    st.success("✅ Data loaded successfully!")
+                    
+                except Exception as e:
+                    st.error(f"Error loading data: {str(e)}")
+                    import traceback
+                    st.error(traceback.format_exc())
     
     st.divider()
     

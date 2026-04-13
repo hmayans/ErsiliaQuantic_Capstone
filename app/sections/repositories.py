@@ -80,10 +80,10 @@ def _show_creation_timeline(df_repos, repo_timeline):
         # Cumulative growth
         fig_cumulative = px.line(
             repos_with_dates,
-            x='start_date',
+            x='creation_date',
             y='cumulative',
             title="Cumulative Repository Growth",
-            labels={'start_date': 'Date', 'cumulative': 'Total Repositories'},
+            labels={'creation_date': 'Date', 'cumulative': 'Total Repositories'},
             markers=True
         )
         st.plotly_chart(fig_cumulative, use_container_width=True)
