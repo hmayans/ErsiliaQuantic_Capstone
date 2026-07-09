@@ -25,6 +25,10 @@ This Streamlit app provides interactive analytics and visualizations for the Ers
    ```
 
 ## Running the App
+### Private Streamlit Deployment by Ersilia
+Ersilia has deployed the app using their own resources which allows to avoid sharing the tables, API KEYS, etc
+Please, go to [Streamlit Dashboard](https://capstone-ersilia.ngrok.app/) to run the app.
+
 To launch locally:
 ```bash
 streamlit run app/streamlit_app.py
@@ -41,19 +45,3 @@ If you need to export the data to CSV files manually (e.g. for offline use), run
 ```bash
 python3 scripts/fetch_airtable.py -t data/airtable_api_identifiers.csv -o data/air_tables/
 ```
-
-## Deployment
-### Public (Streamlit Cloud)
-- Ensure the main app is at `app/streamlit_app.py`.
-- Add a `.streamlit/config.toml` if needed.
-- Push to GitHub and connect the repo to Streamlit Cloud.
-
-### Private (Ersilia)
-- Set up the environment as above.
-- Configure secrets and environment variables as needed.
-- Run the app on your internal server.
-
-## Notes
-- To show only senior authors, uncomment the relevant lines in `app/sections/publications.py`.
-- To filter by year, add a Streamlit selectbox and filter the DataFrame accordingly.
-
